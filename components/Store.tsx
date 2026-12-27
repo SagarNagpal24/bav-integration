@@ -231,6 +231,10 @@ export default function Store({
   const [barcodeQuery, setBarcodeQuery] = useState("");
   const [barcodeRows, setBarcodeRows] = useState<BarcodeRow[]>([]);
   const [barcodeError, setBarcodeError] = useState<string | null>(null);
+  const [barcodePending, setBarcodePending] = useState<Item | null>(null);
+  const [barcodePendingQty, setBarcodePendingQty] = useState("1");
+  const barcodeSearchRef = useRef<HTMLInputElement | null>(null);
+  const barcodeQtyRef = useRef<HTMLInputElement | null>(null);
 
   const emptyForm = {
     Code: "",
@@ -355,25 +359,62 @@ export default function Store({
   const barcodeKey = (it: { MMScode?: string; Code?: string }) =>
     normalizeMms(it.MMScode) || normalizeKeyPart(it.Code);
 
+  const focusBarcodeSearch = () => {
+    requestAnimationFrame(() => {
+      barcodeSearchRef.current?.focus();
+      barcodeSearchRef.current?.select();
+    });
+  };
+
+  useEffect(() => {
+    if (barcodeOpen && barcodePending) {
+      requestAnimationFrame(() => {
+        barcodeQtyRef.current?.focus();
+        barcodeQtyRef.current?.select();
+      });
+    }
+  }, [barcodeOpen, barcodePending]);
+
   const addBarcodeItem = (it: Item) => {
     const key = barcodeKey(it);
     if (!key) return;
     if (barcodeRows.some((r) => barcodeKey(r) === key)) {
+      setBarcodePending(null);
       setBarcodeError("This item is already in the barcode file.");
+      focusBarcodeSearch();
       return;
     }
+    setBarcodePending(it);
+    setBarcodePendingQty("1");
+    setBarcodeQuery("");
+    setBarcodeError(null);
+  };
+
+  const confirmBarcodePending = () => {
+    if (!barcodePending) return;
+    const it = barcodePending;
+    const qty = Math.max(1, Math.floor(Number(barcodePendingQty) || 1));
     setBarcodeRows((prev) => [
-      ...prev,
       {
         MMScode: it.MMScode ?? "",
         Code: it.Code ?? "",
         Title: it.Title ?? "",
         Saleprice: it.Saleprice ?? null,
-        quantity: 1,
+        quantity: qty,
       },
+      ...prev,
     ]);
-    setBarcodeQuery("");
+    setBarcodePending(null);
+    setBarcodePendingQty("1");
     setBarcodeError(null);
+    focusBarcodeSearch();
+  };
+
+  const cancelBarcodePending = () => {
+    setBarcodePending(null);
+    setBarcodePendingQty("1");
+    setBarcodeError(null);
+    focusBarcodeSearch();
   };
 
   const addBarcodeFromQuery = () => {
@@ -424,6 +465,8 @@ export default function Store({
     setBarcodeQuery("");
     setBarcodeRows([]);
     setBarcodeError(null);
+    setBarcodePending(null);
+    setBarcodePendingQty("1");
   };
 
   const exportBarcodeCsv = () => {
@@ -1960,6 +2003,7 @@ export default function Store({
               }}
             >
               <input
+                ref={barcodeSearchRef}
                 type="text"
                 autoFocus
                 value={barcodeQuery}
@@ -2050,6 +2094,74 @@ export default function Store({
               <p style={{ ...confirmText, marginTop: 8, color: "#b00020" }}>
                 {barcodeError}
               </p>
+            )}
+
+            {barcodePending && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: "10px 12px",
+                  border: "1px solid #b2dfdb",
+                  background: "#e0f2f1",
+                  borderRadius: 8,
+                  display: "flex",
+                  gap: 10,
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>
+                    {barcodePending.Title || barcodePending.Code || "-"}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#555" }}>
+                    MMS: {barcodePending.MMScode || "-"} | Code:{" "}
+                    {barcodePending.Code || "-"}
+                  </div>
+                </div>
+                <label style={{ fontSize: 13, fontWeight: 600 }}>
+                  Quantity:{" "}
+                  <input
+                    ref={barcodeQtyRef}
+                    type="number"
+                    min={1}
+                    value={barcodePendingQty}
+                    onChange={(e) => setBarcodePendingQty(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        confirmBarcodePending();
+                      } else if (e.key === "Escape") {
+                        e.preventDefault();
+                        cancelBarcodePending();
+                      }
+                    }}
+                    style={{
+                      width: 70,
+                      height: 30,
+                      padding: "0 6px",
+                      border: "1px solid #ccc",
+                      borderRadius: 6,
+                      textAlign: "right",
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={confirmBarcodePending}
+                  style={{ backgroundColor: "#00695c", color: "white" }}
+                >
+                  Add Item
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={cancelBarcodePending}
+                >
+                  Cancel
+                </button>
+              </div>
             )}
 
             {barcodeRows.length > 0 && (

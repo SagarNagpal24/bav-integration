@@ -425,15 +425,16 @@ export default function Report({ onSalesChanged, userRole }: ReportProps) {
           Code: string;
           Title: string;
           Type: string;
+          DateOfSale: string;
           __sumQty: number;
           __sumAmount: number;
-          __dates: Set<string>;
         }
       >();
 
       withinRange.forEach((bill) => {
+        const saleDate = String(bill.date || "");
         (bill.items || []).forEach((it) => {
-          const key = it.Code || "";
+          const key = `${saleDate}||${it.Code || ""}`;
           const qty = Number(it.qty) || 0;
           const unitPrice = Number(it.Saleprice) || 0;
           const lineAmount = unitPrice * qty;
@@ -443,9 +444,9 @@ export default function Report({ onSalesChanged, userRole }: ReportProps) {
             Code: it.Code || "",
             Title: it.Title || "",
             Type: it.Type || "",
+            DateOfSale: saleDate,
             __sumQty: 0,
             __sumAmount: 0,
-            __dates: new Set<string>(),
           };
 
           prev.MMScode = it.MMScode || prev.MMScode;
@@ -454,7 +455,6 @@ export default function Report({ onSalesChanged, userRole }: ReportProps) {
           prev.Type = it.Type || prev.Type;
           prev.__sumQty += qty;
           prev.__sumAmount += lineAmount;
-          if (bill.date) prev.__dates.add(String(bill.date));
 
           map.set(key, prev);
         });
@@ -467,11 +467,15 @@ export default function Report({ onSalesChanged, userRole }: ReportProps) {
           Code: r.Code,
           Title: r.Title,
           Type: r.Type,
-          DateOfSale: Array.from(r.__dates).sort().join(", "),
+          DateOfSale: r.DateOfSale,
           SalePrice: Number((r.__sumAmount / r.__sumQty).toFixed(2)),
           TotalQty: r.__sumQty,
           TotalAmount: Number(r.__sumAmount.toFixed(2)),
-        }));
+        }))
+        .sort((a, b) => {
+          const dateCmp = a.DateOfSale.localeCompare(b.DateOfSale);
+          return dateCmp !== 0 ? dateCmp : a.Code.localeCompare(b.Code);
+        });
 
       if (groupedRows.length === 0) {
         setAlertMsg("⚠️ No items found to export in this range.");

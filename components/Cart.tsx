@@ -24,17 +24,48 @@ export default function Cart({
   removeFromCart,
   todayTotal = 0,
 }: CartProps) {
+  const totalQty = cart.reduce((sum, i) => sum + Number(i.qty || 0), 0);
+  const total = cart.reduce(
+    (sum, i) => sum + (Number(i.Saleprice) || 0) * Number(i.qty || 0),
+    0
+  );
+
   return (
     <div className="cart">
       <h3
         style={{
-          display: "flex",
-          justifyContent: "space-between",
+          display: "grid",
+          gridTemplateColumns: "1fr auto 1fr",
           alignItems: "center",
+          gap: "10px",
         }}
       >
-        <span>Cart</span>
-        <span style={{ fontSize: 14, fontWeight: 700}}>
+        <span style={{ justifySelf: "start" }}>Cart</span>
+        <span
+          style={{
+            fontSize: 18,
+            fontWeight: 700,
+            textAlign: "center",
+            background: "#ffffff",
+            border: "1px solid #ddd",
+            borderRadius: 8,
+            padding: "6px 16px",
+            boxShadow: "0 1px 4px rgba(0, 0, 0, 0.08)",
+          }}
+        >
+          Total Bill: ₹{total.toFixed(2)}
+          <span
+            style={{
+              marginLeft: 10,
+              fontSize: "0.8em",
+              fontWeight: 600,
+              color: "#555",
+            }}
+          >
+            (Total Qty: {totalQty})
+          </span>
+        </span>
+        <span style={{ fontSize: 14, fontWeight: 700, justifySelf: "end" }}>
           Total Sale Today : ₹{Number(todayTotal || 0).toFixed(2)}
         </span>
       </h3>

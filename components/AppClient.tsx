@@ -23,6 +23,31 @@ type Item = {
   Inventory?: number | null;
 };
 
+// Items with inventory below this level (i.e. < 2) trigger a low-stock
+// notification.
+const LOW_STOCK_THRESHOLD = 2;
+
+// Low-stock notifications include all Photos, but only Books whose Code
+// starts with "EN" or "HI". Other types (Audio, Calendar, ...) are excluded.
+const LOW_STOCK_BOOK_CODE_PREFIXES = ["EN", "HI"];
+
+const isLowStockNotifiedType = (it: Item) => {
+  const type = String(it?.Type ?? "").trim().toLowerCase();
+  if (type === "photo") return true;
+  if (type === "book") {
+    const code = String(it?.Code ?? "").trim().toUpperCase();
+    return LOW_STOCK_BOOK_CODE_PREFIXES.some((prefix) =>
+      code.startsWith(prefix)
+    );
+  }
+  return false;
+};
+
+const getInventory = (it: Item) => {
+  const n = Math.floor(Number(it?.Inventory ?? 0));
+  return Number.isFinite(n) ? n : 0;
+};
+
 function BillingApp({
   user,
   onLogout,
@@ -45,6 +70,14 @@ function BillingApp({
   const [billDate, setBillDate] = useState(todayStr);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [lowStockOpen, setLowStockOpen] = useState(false);
+  const [lowStockTypeFilter, setLowStockTypeFilter] = useState<
+    "all" | "photo" | "book"
+  >("all");
+  const [lowStockInvFilter, setLowStockInvFilter] = useState<
+    "all" | "0" | "1"
+  >("all");
+  const [lowStockQuery, setLowStockQuery] = useState("");
 
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
@@ -147,6 +180,64 @@ function BillingApp({
     }
     return map;
   }, [items]);
+
+  const lowStockItems = useMemo(
+    () =>
+      items
+        .filter(
+          (it) =>
+            isLowStockNotifiedType(it) &&
+            getInventory(it) < LOW_STOCK_THRESHOLD
+        )
+        .sort(
+          (a, b) =>
+            getInventory(a) - getInventory(b) ||
+            String(a.Code ?? "").localeCompare(String(b.Code ?? ""))
+        ),
+    [items]
+  );
+
+  const filteredLowStockItems = useMemo(() => {
+    const q = lowStockQuery.trim().toLowerCase();
+
+    return lowStockItems.filter((it) => {
+      if (lowStockTypeFilter !== "all") {
+        const type = String(it.Type ?? "").trim().toLowerCase();
+        if (type !== lowStockTypeFilter) return false;
+      }
+
+      if (lowStockInvFilter !== "all") {
+        const target = Number(lowStockInvFilter);
+        if (getInventory(it) !== target) return false;
+      }
+
+      if (q) {
+        const code = String(it.Code ?? "").toLowerCase();
+        const mms = String(it.MMScode ?? "").toLowerCase();
+        const title = String(it.Title ?? "").toLowerCase();
+        if (!code.includes(q) && !mms.includes(q) && !title.includes(q)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [lowStockItems, lowStockTypeFilter, lowStockInvFilter, lowStockQuery]);
+
+  const openLowStock = () => {
+    setLowStockTypeFilter("all");
+    setLowStockInvFilter("all");
+    setLowStockQuery("");
+    setLowStockOpen(true);
+  };
+
+  const closeLowStock = () => setLowStockOpen(false);
+
+  useEffect(() => {
+    if (lowStockOpen && (lowStockItems.length === 0 || view !== "store")) {
+      setLowStockOpen(false);
+    }
+  }, [lowStockOpen, lowStockItems.length, view]);
 
   const addToCart = (item: Item) => {
     const stock = Number(item.Inventory ?? 0);
@@ -443,6 +534,17 @@ function BillingApp({
   }, [confirmOpen, cancelClearCart]);
 
   useEffect(() => {
+    if (!lowStockOpen) return;
+
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeLowStock();
+    };
+
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [lowStockOpen]);
+
+  useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
@@ -451,6 +553,43 @@ function BillingApp({
   return (
     <div>
       <Navbar view={view} setView={setView} user={user} onLogout={onLogout} />
+
+      {view === "store" && lowStockItems.length > 0 && (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={openLowStock}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openLowStock();
+            }
+          }}
+          title="Click to view items with low stock"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+            padding: "8px 16px",
+            background: "#fff3cd",
+            borderBottom: "1px solid #ffe69c",
+            color: "#664d03",
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          <span aria-hidden="true">🔔</span>
+          <span>
+            Low stock alert: {lowStockItems.length} item(s) have inventory less
+            than {LOW_STOCK_THRESHOLD}. Stock for these items has to be updated.
+          </span>
+          <span style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+            View details ›
+          </span>
+        </div>
+      )}
 
       {alertMsg && (
         <div
@@ -509,6 +648,190 @@ function BillingApp({
                 style={{ padding: "8px 14px", borderRadius: 8 }}
               >
                 Yes, Clear
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {lowStockOpen && lowStockItems.length > 0 && (
+        <>
+          <div onClick={closeLowStock} style={overlayStyle} />
+          <div
+            style={lowStockModalStyle}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="low-stock-title"
+          >
+            <div style={modalHeaderStyle}>
+              <h3 id="low-stock-title" style={{ margin: 0 }}>
+                🔔 Low Stock Items (Inventory &lt; {LOW_STOCK_THRESHOLD})
+              </h3>
+              <div style={{ fontSize: 13, color: "#666", marginTop: 4 }}>
+                {lowStockItems.length} item(s) have inventory less than{" "}
+                {LOW_STOCK_THRESHOLD}. Stock for these items has to be updated.
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexWrap: "wrap",
+                padding: "10px 18px",
+                borderBottom: "1px solid #eee",
+                background: "#fafafa",
+              }}
+            >
+              <select
+                value={lowStockTypeFilter}
+                onChange={(e) =>
+                  setLowStockTypeFilter(
+                    e.target.value as typeof lowStockTypeFilter
+                  )
+                }
+                aria-label="Filter by item type"
+                style={lowStockFilterControl}
+              >
+                <option value="all">All types</option>
+                <option value="photo">Photo</option>
+                <option value="book">Book</option>
+              </select>
+
+              <select
+                value={lowStockInvFilter}
+                onChange={(e) =>
+                  setLowStockInvFilter(
+                    e.target.value as typeof lowStockInvFilter
+                  )
+                }
+                aria-label="Filter by inventory count"
+                style={lowStockFilterControl}
+              >
+                <option value="all">All inventory</option>
+                <option value="0">Inventory = 0</option>
+                <option value="1">Inventory = 1</option>
+              </select>
+
+              <input
+                type="text"
+                value={lowStockQuery}
+                onChange={(e) => setLowStockQuery(e.target.value)}
+                placeholder="Search by name, Code or MMS code"
+                aria-label="Search low stock items by name, code or MMS code"
+                style={{
+                  ...lowStockFilterControl,
+                  flex: "1 1 220px",
+                  minWidth: 180,
+                }}
+              />
+
+              {(lowStockTypeFilter !== "all" ||
+                lowStockInvFilter !== "all" ||
+                lowStockQuery.trim() !== "") && (
+                <button
+                  type="button"
+                  className="secondary"
+                  style={{ margin: 0, padding: "6px 10px", fontSize: 12 }}
+                  onClick={() => {
+                    setLowStockTypeFilter("all");
+                    setLowStockInvFilter("all");
+                    setLowStockQuery("");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+
+            <div style={{ padding: "10px 18px", fontSize: 12, color: "#555" }}>
+              Showing {filteredLowStockItems.length} of {lowStockItems.length}{" "}
+              item(s)
+            </div>
+
+            <div style={{ padding: "0 18px 12px", maxHeight: "48vh", overflow: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead
+                  style={{
+                    position: "sticky",
+                    top: 0,
+                    zIndex: 1,
+                    background: "white",
+                    color: "#34495e",
+                  }}
+                >
+                  <tr>
+                    <th style={lowStockTh}>#</th>
+                    <th style={lowStockTh}>Code</th>
+                    <th style={lowStockTh}>MMS Code</th>
+                    <th style={lowStockTh}>Title</th>
+                    <th style={lowStockTh}>Type</th>
+                    <th style={lowStockTh}>Inventory</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLowStockItems.map((it, idx) => {
+                    const inv = getInventory(it);
+                    return (
+                      <tr
+                        key={`${it.MMScode ?? ""}-${it.Code ?? ""}-${idx}`}
+                        style={{ borderTop: "1px solid #f1f1f1" }}
+                      >
+                        <td style={lowStockTd}>{idx + 1}</td>
+                        <td style={lowStockTdMono}>{it.Code || "—"}</td>
+                        <td style={lowStockTdMono}>{it.MMScode || "—"}</td>
+                        <td style={{ ...lowStockTd, textAlign: "left" }}>
+                          {it.Title || "—"}
+                        </td>
+                        <td style={lowStockTd}>{it.Type || "—"}</td>
+                        <td style={lowStockTd}>
+                          <span
+                            style={{
+                              display: "inline-block",
+                              minWidth: 28,
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              fontWeight: 700,
+                              color: "white",
+                              background: inv <= 0 ? "#dc3545" : "#e65100",
+                            }}
+                          >
+                            {inv}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {filteredLowStockItems.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        style={{ ...lowStockTd, padding: 20, color: "#777" }}
+                      >
+                        No items match your filters.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={modalFooterStyle}>
+              {view !== "store" && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setView("store");
+                    closeLowStock();
+                  }}
+                >
+                  Go to Store
+                </button>
+              )}
+              <button className="secondary" onClick={closeLowStock}>
+                Close
               </button>
             </div>
           </div>
@@ -863,4 +1186,54 @@ const modalFooterStyle: React.CSSProperties = {
   padding: "12px 18px",
   borderTop: "1px solid #eee",
   background: "#fafafa",
+};
+
+const lowStockModalStyle: React.CSSProperties = {
+  position: "fixed",
+  top: "50%",
+  left: "50%",
+  transform: "translate(-50%, -50%)",
+  width: "min(820px, 94vw)",
+  maxHeight: "90vh",
+  background: "#fff",
+  borderRadius: 12,
+  boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
+  zIndex: 1110,
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
+};
+
+const lowStockFilterControl: React.CSSProperties = {
+  height: 34,
+  padding: "0 10px",
+  marginRight: 0,
+  border: "1px solid #ccc",
+  borderRadius: 6,
+  fontSize: 13,
+  background: "#fff",
+  boxSizing: "border-box",
+};
+
+const lowStockTh: React.CSSProperties = {
+  padding: "8px 10px",
+  textAlign: "center",
+  fontSize: 13,
+  fontWeight: 700,
+  whiteSpace: "nowrap",
+  borderBottom: "1px solid #eee",
+};
+
+const lowStockTd: React.CSSProperties = {
+  padding: "8px 10px",
+  fontSize: 13,
+  textAlign: "center",
+  verticalAlign: "top",
+};
+
+const lowStockTdMono: React.CSSProperties = {
+  ...lowStockTd,
+  fontFamily:
+    "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  whiteSpace: "nowrap",
 };

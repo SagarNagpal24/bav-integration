@@ -214,7 +214,7 @@ export default function Store({
 }: StoreProps) {
   const [query, setQuery] = useState("");
   const [invFilter, setInvFilter] = useState<
-    "all" | "0" | "1" | "2" | "3" | "lt"
+    "all" | "0" | "1" | "2" | "3" | "low" | "lt"
   >("all");
   const [invLt, setInvLt] = useState("");
   const [stockBusy, setStockBusy] = useState(false);
@@ -328,6 +328,8 @@ export default function Store({
       if (invLt.trim() !== "" && Number.isFinite(lt)) {
         list = list.filter((it) => toInventory(it.Inventory) < lt);
       }
+    } else if (invFilter === "low") {
+      list = list.filter((it) => toInventory(it.Inventory) < 2);
     } else if (invFilter !== "all") {
       const target = Number(invFilter);
       list = list.filter((it) => toInventory(it.Inventory) === target);
@@ -1264,71 +1266,43 @@ export default function Store({
 
   return (
     <div className="container">
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>
-          📦 Store{readOnly ? " — Read Only" : ""}
-        </h3>
+      <div className="store-header">
+        <div className="store-title-wrap">
+          <span className="store-title-icon" aria-hidden="true">
+            📦
+          </span>
+          <h3 className="store-title">Store</h3>
+          {readOnly && <span className="store-readonly-badge">Read Only</span>}
+        </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="store-actions">
           {!readOnly && (
             <>
               <label
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: "#0d6efd",
-                  whiteSpace: "nowrap",
-                }}
+                className="store-file-btn"
+                title="Re-upload the downloaded Store items file to add new items or update prices and stock"
               >
-                Import / Update:
+                <span aria-hidden="true">📤</span> Reset
                 <input
                   type="file"
                   accept=".xlsx, .xls"
                   onChange={handleImportWithComparison}
-                  title="Re-upload the downloaded Store items file to add new items or update prices and stock"
                 />
               </label>
               <label
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  color: "#0d6efd",
-                  whiteSpace: "nowrap",
-                }}
+                className={`store-file-btn ${stockBusy ? "is-busy" : ""}`}
+                title="Upload stock receipt (Item No + Quantity)"
               >
-                Stock In:
+                <span aria-hidden="true">📥</span>{" "}
+                {stockBusy ? "Uploading…" : "Indent Stock In"}
                 <input
                   type="file"
                   accept=".csv, .xlsx, .xls"
                   onChange={handleStockUpload}
                   disabled={stockBusy}
-                  title="Upload stock receipt (Item No + Quantity)"
                 />
               </label>
             </>
-          )}
-          {typeof onRefresh === "function" && (
-            <button
-              onClick={onRefresh}
-              className="primary"
-              disabled={refreshing}
-            >
-              {refreshing ? "Refreshing…" : "Refresh Items"}
-            </button>
           )}
           <input
             ref={compareInputRef}
@@ -1339,25 +1313,32 @@ export default function Store({
           />
           <button
             onClick={() => compareInputRef.current?.click()}
-            className="secondary"
-            style={{ backgroundColor: "#7b1fa2", color: "white" }}
+            className="store-btn store-btn-purple"
             disabled={compareBusy}
             title="Compare the latest stock report (Item Number + Opening/Closing Qty) with the updated store inventory after billing"
           >
-            {compareBusy ? "Comparing…" : "Compare File"}
+            {compareBusy ? "Comparing…" : "⇄ Compare File"}
           </button>
           <button
             onClick={downloadExcel}
-            className="secondary"
-            style={{ backgroundColor: "green", color: "white" }}
+            className="store-btn store-btn-green"
+            title="Download all store items as an Excel file"
           >
-            Download Items (Excel)
+            ⬇ Download Excel
           </button>
+          {typeof onRefresh === "function" && (
+            <button
+              onClick={onRefresh}
+              className="store-btn store-btn-outline"
+              disabled={refreshing}
+            >
+              {refreshing ? "Refreshing…" : "↻ Refresh"}
+            </button>
+          )}
           {!readOnly && (
             <button
               onClick={openAdd}
-              className="secondary"
-              style={{ backgroundColor: "#0d6efd", color: "white" }}
+              className="store-btn store-btn-primary"
             >
               + Add Item
             </button>
@@ -1365,91 +1346,71 @@ export default function Store({
         </div>
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          marginBottom: 12,
-        }}
-      >
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by Code / MMS / Title / Type"
-          style={{
-            height: 36,
-            padding: "0 10px",
-            border: "1px solid #ccc",
-            borderRadius: 6,
-            minWidth: 260,
-          }}
-        />
-        <button
-          onClick={() => setQuery("")}
-          className="secondary"
-          style={{ backgroundColor: "red", color: "white" }}
-        >
-          Clear
-        </button>
+      <div className="store-toolbar">
+        <div className="store-search">
+          <span className="store-search-icon" aria-hidden="true">
+            🔍
+          </span>
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by Code, MMS, Title or Type"
+            aria-label="Search store items"
+          />
+          {query && (
+            <button
+              type="button"
+              className="store-search-clear"
+              onClick={() => setQuery("")}
+              title="Clear search"
+              aria-label="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
 
-        <label
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            marginLeft: 8,
-            whiteSpace: "nowrap",
-          }}
-        >
-          <b>Inventory:</b>
+        <div className="store-filter-group">
+          <label className="store-filter-label" htmlFor="store-inv-filter">
+            Inventory
+          </label>
           <select
+            id="store-inv-filter"
             value={invFilter}
             onChange={(e) =>
               setInvFilter(e.target.value as typeof invFilter)
             }
-            style={{
-              height: 36,
-              padding: "0 8px",
-              border: "1px solid #ccc",
-              borderRadius: 6,
-            }}
           >
             <option value="all">All</option>
             <option value="0">= 0</option>
             <option value="1">= 1</option>
             <option value="2">= 2</option>
             <option value="3">= 3</option>
+            <option value="low">Low stock (&lt; 2)</option>
             <option value="lt">Less than…</option>
           </select>
-        </label>
-
-        {invFilter === "lt" && (
-          <input
-            type="number"
-            min={0}
-            value={invLt}
-            onChange={(e) => setInvLt(e.target.value)}
-            placeholder="e.g. 5"
-            style={{
-              height: 36,
-              width: 90,
-              padding: "0 10px",
-              border: "1px solid #ccc",
-              borderRadius: 6,
-            }}
-          />
-        )}
+          {invFilter === "lt" && (
+            <input
+              type="number"
+              min={0}
+              value={invLt}
+              onChange={(e) => setInvLt(e.target.value)}
+              placeholder="e.g. 5"
+              aria-label="Inventory less than"
+            />
+          )}
+        </div>
 
         {(invFilter !== "all" || invLt.trim() !== "" || query) && (
           <button
+            type="button"
             onClick={() => {
               setQuery("");
               setInvFilter("all");
               setInvLt("");
             }}
-            className="secondary"
+            className="store-btn store-btn-ghost"
             title="Clear search and inventory filters"
           >
             Reset Filters
@@ -1459,21 +1420,18 @@ export default function Store({
         {!readOnly && (
           <button
             onClick={openBarcode}
-            className="secondary"
-            style={{
-              backgroundColor: "#00695c",
-              color: "white",
-              marginLeft: "auto",
-            }}
+            className="store-btn store-btn-teal store-barcode-btn"
             title="Search items by MMS code and export a barcode CSV for printing"
           >
-            Barcode file
+            🏷 Barcode file
           </button>
         )}
       </div>
 
-      <div style={{ margin: "10px 0", fontWeight: 600 }}>
-        Items in store: {items.length} | Showing: {filtered.length}
+      <div className="store-stats">
+        Items in store: <strong>{items.length}</strong>
+        <span className="store-stats-sep">·</span>
+        Showing: <strong>{filtered.length}</strong>
       </div>
 
       {missingPriceItems.length > 0 && (
@@ -1554,7 +1512,11 @@ export default function Store({
             {filtered.map((it, idx) => (
               <tr
                 key={`${it.MMScode ?? ""}-${it.Code ?? ""}-${idx}`}
-                style={{ borderTop: "1px solid #f1f1f1" }}
+                style={{
+                  borderTop: "1px solid #f1f1f1",
+                  background:
+                    toInventory(it.Inventory) < 2 ? "#fff8e1" : undefined,
+                }}
               >
                 <td style={td}>{idx + 1}</td>
                 <td style={tdMono}>{it.Code}</td>

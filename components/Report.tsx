@@ -649,115 +649,154 @@ export default function Report({ onSalesChanged, userRole }: ReportProps) {
         </div>
       )}
 
-      <div
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <h2 style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          Sales Report
-          {userRole === "admin" && (
-            <>
-              <b style={{ fontSize: 14 }}>Filter Counter:</b>
-              <select
-                value={counter}
-                onChange={(e) =>
-                  setCounter(e.target.value as "all" | "shop" | "stall")
-                }
-              >
-                <option value="all">All (Shop + Stall)</option>
-                <option value="shop">Shop</option>
-                <option value="stall">Stall</option>
-              </select>
-            </>
-          )}
+      <div className="store-header">
+        <div className="store-title-wrap">
+          <span className="store-title-icon" aria-hidden="true">
+            📊
+          </span>
+          <h2 className="store-title">Sales Report</h2>
           {userRole === "shop" ? (
-            <span style={{ fontSize: 13, color: "#1b5e20", fontWeight: 700 }}>Shop</span>
+            <span className="role-pill role-pill-shop">Shop</span>
           ) : userRole === "stall" ? (
-            <span style={{ fontSize: 13, color: "#e65100", fontWeight: 700 }}>Stall</span>
+            <span className="role-pill role-pill-stall">Stall</span>
           ) : null}
-        </h2>
-        {userRole === "admin" && (
-          <button
-            onClick={() => setShowRangeConfirm(true)}
-            style={{ background: "red", color: "white", padding: "6px 12px", borderRadius: "5px" }}
-          >
-            Clear Bills By Date
-          </button>
-        )}
-      </div>
-
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <div>
-          <label>Select Date: </label>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
-          <button onClick={() => setSelectedDate("")}>Show All</button>
         </div>
 
-        <button
-          onClick={exportToExcel}
-          style={{ background: "green", color: "white", padding: "6px 12px", borderRadius: 6 }}
-        >
-          Export Filtered
-        </button>
+        <div className="store-actions">
+          {userRole === "admin" && (
+            <>
+              <div className="store-filter-group">
+                <label className="store-filter-label" htmlFor="report-counter">
+                  Counter
+                </label>
+                <select
+                  id="report-counter"
+                  value={counter}
+                  onChange={(e) =>
+                    setCounter(e.target.value as "all" | "shop" | "stall")
+                  }
+                >
+                  <option value="all">All (Shop + Stall)</option>
+                  <option value="shop">Shop</option>
+                  <option value="stall">Stall</option>
+                </select>
+              </div>
+              <button
+                onClick={() => setShowRangeConfirm(true)}
+                className="store-btn store-btn-danger"
+                title="Delete all bills for a selected date range"
+              >
+                🗑 Clear Bills By Date
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div
-        style={{
-          marginTop: 10,
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <strong>Export Range:</strong>
-        <input
-          type="date"
-          value={exportStart}
-          onChange={(e) => setExportStart(e.target.value)}
-        />
-        <span>to</span>
-        <input
-          type="date"
-          value={exportEnd}
-          onChange={(e) => setExportEnd(e.target.value)}
-        />
-        <button
-          onClick={exportRangeToExcel}
-          style={{ background: "#1976d2", color: "white", padding: "6px 12px", borderRadius: 6 }}
-        >
-          Export Range
-        </button>
+      <div className="report-toolbar">
+        <div className="report-groups">
+          <div className="report-group report-group-blue">
+            <div className="report-group-title">
+              <span aria-hidden="true">🗓️</span> Filtered Export
+              <span className="report-group-hint">
+                Bills for the selected date
+              </span>
+            </div>
+            <div className="report-group-controls">
+              <div className="store-filter-group">
+                <label className="store-filter-label" htmlFor="report-date">
+                  Select Date
+                </label>
+                <input
+                  id="report-date"
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate("")}
+                  className="store-btn store-btn-outline"
+                >
+                  Show All
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={exportToExcel}
+                className="store-btn store-btn-green"
+                title="Export the currently filtered bills to Excel"
+              >
+                ⬇ Export Filtered
+              </button>
+            </div>
+          </div>
+
+          <div className="report-group report-group-purple">
+            <div className="report-group-title">
+              <span aria-hidden="true">📆</span> Export Range
+              <span className="report-group-hint">
+                Custom start – end date
+              </span>
+            </div>
+            <div className="report-group-controls">
+              <input
+                type="date"
+                aria-label="Export range start date"
+                value={exportStart}
+                onChange={(e) => setExportStart(e.target.value)}
+              />
+              <span className="report-range-sep">to</span>
+              <input
+                type="date"
+                aria-label="Export range end date"
+                value={exportEnd}
+                onChange={(e) => setExportEnd(e.target.value)}
+              />
+              <button
+                type="button"
+                onClick={exportRangeToExcel}
+                className="store-btn store-btn-primary"
+                title="Export bills within this date range to Excel"
+              >
+                ⬇ Export Range
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="report-toolbar-row">
+          <div className="store-search report-search">
+            <span className="store-search-icon" aria-hidden="true">
+              🔍
+            </span>
+            <input
+              type="text"
+              placeholder="Search bill no, date, code, MMS, title, type…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search bills"
+            />
+            {search && (
+              <button
+                type="button"
+                className="store-search-clear"
+                onClick={() => setSearch("")}
+                title="Clear search"
+                aria-label="Clear search"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div
-        style={{
-          marginTop: 12,
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <input
-          type="text"
-          placeholder="Search bill no, date, code, MMS, title, type…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          style={{
-            padding: "6px 10px",
-            minWidth: 280,
-            border: "1px solid #ccc",
-            borderRadius: 6,
-          }}
-        />
-        {search && <button onClick={() => setSearch("")}>Clear</button>}
+      <div className="report-total">
+        <span>Total Sales</span>
+        <strong>₹{totalSales.toFixed(2)}</strong>
       </div>
-
-      <h3 style={{ marginTop: "12px" }}>Total Sales: ₹{totalSales.toFixed(2)}</h3>
 
       {filtered.length === 0 ? (
         <p>No bills found for this selection/search.</p>
